@@ -725,6 +725,28 @@ function card(num, lbl, rtype) {
   return el("div", { class: "card" }, [head, el("div", { class: "lbl" }, [lbl])]);
 }
 
+function metaValue(v) {
+  if (v === null || v === undefined || v === "") return el("span", { class: "muted" }, ["—"]);
+  if (typeof v === "string") {
+    if (/^https?:\/\//.test(v)) return el("a", { href: v, target: "_blank", rel: "noopener" }, [v]);
+    return el("span", {}, [v]);
+  }
+  if (Array.isArray(v) && v.every(function (x) { return x === null || typeof x !== "object"; })) {
+    return el("ul", { class: "meta-list" }, v.map(function (x) {
+      return el("li", { class: "meta-item" }, [String(x)]);
+    }));
+  }
+  if (typeof v === "object") return el("code", {}, [JSON.stringify(v)]);
+  return el("code", {}, [String(v)]);
+}
+
+function metaTable(meta) {
+  var rows = Object.keys(meta).map(function (k) {
+    return el("tr", {}, [el("th", { scope: "row" }, [k]), el("td", {}, [metaValue(meta[k])])]);
+  });
+  return el("div", { class: "table-scroll" }, [el("table", { class: "meta-table" }, [el("tbody", {}, rows)])]);
+}
+
 function nodeDetailsBlock(n) {
   var rows = [];
   function addRow(label, value) {
@@ -758,10 +780,7 @@ function nodeDetailsBlock(n) {
   var meta = n.meta || {};
   var metaKeys = Object.keys(meta);
   if (metaKeys.length) {
-    var metaItems = metaKeys.map(function (k) {
-      return el("li", { class: "meta-item" }, [k + ": " + JSON.stringify(meta[k])]);
-    });
-    addRow("Meta", el("ul", { class: "meta-list" }, metaItems));
+    addRow("Meta", metaTable(meta));
   }
   if (!rows.length) return null;
   return el("div", { class: "node-details" }, [el("dl", {}, rows)]);
@@ -1260,10 +1279,7 @@ function renderExposureNode(n) {
   var meta = n.meta || {};
   var metaKeys = Object.keys(meta);
   if (metaKeys.length) {
-    var metaItems = metaKeys.map(function (k) {
-      return el("li", { class: "meta-item" }, [k + ": " + JSON.stringify(meta[k])]);
-    });
-    rows.push([el("dt", {}, ["Meta"]), el("dd", {}, [el("ul", { class: "meta-list" }, metaItems)])]);
+    rows.push([el("dt", {}, ["Meta"]), el("dd", {}, [metaTable(meta)])]);
   }
   var det = detailsList(rows);
   if (det) app.appendChild(nodeSection({ nodeId: n.id, id: "details", title: "Details", defaultOpen: true, body: det }));
