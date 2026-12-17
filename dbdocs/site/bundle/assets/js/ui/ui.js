@@ -725,26 +725,72 @@ function card(num, lbl, rtype) {
   return el("div", { class: "card" }, [head, el("div", { class: "lbl" }, [lbl])]);
 }
 
-function metaValue(v) {
-  if (v === null || v === undefined || v === "") return el("span", { class: "muted" }, ["—"]);
+var META_MAX_DEPTH = 3;
+
+function isPlainObject(v) {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
+function isScalar(v) {
+  return v === null || v === undefined || typeof v !== "object";
+}
+
+function metaEmpty() {
+  return el("span", { class: "muted" }, ["—"]);
+}
+
+function metaScalar(v) {
+  if (v === null || v === undefined || v === "") return metaEmpty();
   if (typeof v === "string") {
     if (/^https?:\/\//.test(v)) return el("a", { href: v, target: "_blank", rel: "noopener" }, [v]);
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return el("a", { href: "mailto:" + v }, [v]);
     return el("span", {}, [v]);
   }
-  if (Array.isArray(v) && v.every(function (x) { return x === null || typeof x !== "object"; })) {
-    return el("ul", { class: "meta-list" }, v.map(function (x) {
-      return el("li", { class: "meta-item" }, [String(x)]);
-    }));
-  }
-  if (typeof v === "object") return el("code", {}, [JSON.stringify(v)]);
   return el("code", {}, [String(v)]);
 }
 
-function metaTable(meta) {
-  var rows = Object.keys(meta).map(function (k) {
-    return el("tr", {}, [el("th", { scope: "row" }, [k]), el("td", {}, [metaValue(meta[k])])]);
+function metaObjectTable(obj, depth) {
+  var rows = Object.keys(obj).map(function (k) {
+    return el("tr", {}, [el("th", { scope: "row" }, [k]), el("td", {}, [metaValue(obj[k], depth + 1)])]);
   });
-  return el("div", { class: "table-scroll" }, [el("table", { class: "meta-table" }, [el("tbody", {}, rows)])]);
+  var cls = depth === 0 ? "meta-table" : "meta-table meta-nested";
+  return el("table", { class: cls }, [el("tbody", {}, rows)]);
+}
+
+function metaRecordsTable(items, depth) {
+  var cols = [];
+  items.forEach(function (it) {
+    Object.keys(it).forEach(function (k) { if (cols.indexOf(k) === -1) cols.push(k); });
+  });
+  var head = el("tr", {}, cols.map(function (c) { return el("th", { scope: "col" }, [c]); }));
+  var body = items.map(function (it) {
+    return el("tr", {}, cols.map(function (c) { return el("td", {}, [metaValue(it[c], depth + 1)]); }));
+  });
+  return el("table", { class: "meta-table meta-nested meta-records" }, [el("thead", {}, [head]), el("tbody", {}, body)]);
+}
+
+function metaValue(v, depth) {
+  depth = depth || 0;
+  if (isScalar(v)) return metaScalar(v);
+  if (depth >= META_MAX_DEPTH) return el("code", {}, [JSON.stringify(v)]);
+  if (Array.isArray(v)) {
+    if (!v.length) return metaEmpty();
+    if (v.every(isScalar)) {
+      return el("ul", { class: "meta-list" }, v.map(function (x) {
+        return el("li", { class: "meta-item" }, [String(x)]);
+      }));
+    }
+    if (v.every(isPlainObject)) return metaRecordsTable(v, depth);
+    return el("ul", { class: "meta-list meta-stack" }, v.map(function (x) {
+      return el("li", {}, [metaValue(x, depth + 1)]);
+    }));
+  }
+  if (!Object.keys(v).length) return metaEmpty();
+  return metaObjectTable(v, depth);
+}
+
+function metaTable(meta) {
+  return el("div", { class: "table-scroll" }, [metaObjectTable(meta, 0)]);
 }
 
 function nodeDetailsBlock(n) {
